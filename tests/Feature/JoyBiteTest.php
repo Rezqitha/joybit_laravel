@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Keranjang;
 use App\Models\Pesanan;
 use App\Models\Produk;
+use App\Models\Toko;
 use App\Models\UlasanProduk;
 use App\Models\User;
 use App\Models\ValidasiProduk;
@@ -85,6 +86,8 @@ class JoyBiteTest extends TestCase
                 'role' => 'pembeli',
             ],
         ]);
+        $res->assertSessionHas('id_user', 1);
+        $res->assertSessionHas('role', 'pembeli');
     }
 
     public function test_admin_monolithic_crud_users(): void
@@ -116,7 +119,7 @@ class JoyBiteTest extends TestCase
         $this->assertDatabaseHas('users', ['username' => 'budi_updated']);
 
         // Delete
-        $this->get('/admin/user_admin.php?delete_id=' . $user->id_user);
+        $this->get('/admin/user_admin.php?delete_id='.$user->id_user);
         $this->assertDatabaseMissing('users', ['id_user' => $user->id_user]);
     }
 
@@ -137,7 +140,7 @@ class JoyBiteTest extends TestCase
         $item = ValidasiProduk::where('nama_produk', 'Cheesecake Lumer')->first();
 
         // Delete
-        $this->get('/admin/validasi.php?delete_id=' . $item->id_validasi);
+        $this->get('/admin/validasi.php?delete_id='.$item->id_validasi);
         $this->assertDatabaseMissing('validasi_prdouk', ['id_validasi' => $item->id_validasi]);
     }
 
@@ -184,7 +187,7 @@ class JoyBiteTest extends TestCase
         $putRes->assertJson(['status' => 'success', 'message' => 'Data dessert berhasil diperbarui!']);
 
         // Delete
-        $delRes = $this->deleteJson('/penjual/dessert_api.php?id=' . $dessert->id . '&api_key=joybite123');
+        $delRes = $this->deleteJson('/penjual/dessert_api.php?id='.$dessert->id.'&api_key=joybite123');
         $delRes->assertJson(['status' => 'success', 'message' => 'Dessert berhasil dihapus!']);
     }
 
@@ -212,16 +215,21 @@ class JoyBiteTest extends TestCase
         $putRes->assertJson(['status' => 'success', 'message' => 'Status pesanan diperbarui']);
 
         // Delete order
-        $delRes = $this->deleteJson('/penjual/pesanan_api.php?id=' . $order->id . '&api_key=joybite123');
+        $delRes = $this->deleteJson('/penjual/pesanan_api.php?id='.$order->id.'&api_key=joybite123');
         $delRes->assertJson(['status' => 'success', 'message' => 'Pesanan berhasil dihapus']);
     }
 
     public function test_pembeli_cart_api(): void
     {
+        $product = $this->createProduct('Pudding Mangga', 15000, 10);
+        $this->getJson('/pembeli/cart_api.php?api_key=joybite123')
+            ->assertUnauthorized();
+
+        $this->withSession(['id_user' => 1, 'role' => 'pembeli']);
+
         // Add item
         $res = $this->postJson('/pembeli/cart_api.php?api_key=joybite123', [
-            'nama_dessert' => 'Pudding Mangga',
-            'harga' => 15000,
+            'id_produk' => $product->id,
             'jumlah' => 2,
         ]);
         $res->assertJson(['message' => 'Dessert baru berhasil dimasukkan ke keranjang']);
@@ -241,8 +249,147 @@ class JoyBiteTest extends TestCase
         $putRes->assertJson(['message' => 'Jumlah berhasil diperbarui']);
 
         // Delete item
-        $delRes = $this->deleteJson('/pembeli/cart_api.php?id=' . $item->id . '&api_key=joybite123');
+        $delRes = $this->deleteJson('/pembeli/cart_api.php?id='.$item->id.'&api_key=joybite123');
         $delRes->assertJson(['message' => 'Item berhasil dihapus']);
+    }
+
+    public function test_product_detail_form_adds_item_to_buyers_cart(): void
+    {
+        $product = $this->createProduct('Lemon Tart', 28000, 3);
+
+        $response = $this->withSession(['id_user' => 1, 'role' => 'pembeli'])
+            ->from('/produk/'.$product->id)
+            ->post(route('pembeli.keranjang.tambah'), [
+                'produk_id' => $product->id,
+                'qty' => 2,
+            ]);
+
+        $response->assertRedirect('/produk/'.$product->id)
+            ->assertSessionHas('success', 'Produk berhasil ditambahkan ke keranjang.');
+        $this->assertDatabaseHas('keranjang', [
+            'id_user' => 1,
+            'id_produk' => $product->id,
+            'nama_dessert' => 'Lemon Tart',
+            'harga' => 28000,
+            'jumlah' => 2,
+        ]);
+    }
+
+    public function test_checkout_creates_order_updates_stock_and_clears_only_buyers_cart(): void
+    {
+        User::create([
+            'id_user' => 4,
+            'username' => 'buyer2',
+            'nama_lengkap' => 'Pembeli Kedua',
+            'password' => 'buyer123',
+            'role' => 'pembeli',
+        ]);
+        $store = Toko::create([
+            'nama_toko' => 'Sweet Crumb Bakery',
+            'alamat_toko' => 'Bandung',
+            'no_telepon' => '08123456789',
+            'deskripsi' => 'Toko kue lokal',
+        ]);
+        $product = $this->createProduct('Strawberry Cheesecake', 45000, 5, $store->id);
+
+        Keranjang::create([
+            'id_user' => 1,
+            'id_produk' => $product->id,
+            'nama_dessert' => $product->nama_produk,
+            'harga' => $product->harga,
+            'jumlah' => 2,
+        ]);
+        Keranjang::create([
+            'id_user' => 4,
+            'id_produk' => $product->id,
+            'nama_dessert' => $product->nama_produk,
+            'harga' => $product->harga,
+            'jumlah' => 1,
+        ]);
+
+        $this->withSession(['id_user' => 1, 'role' => 'pembeli'])
+            ->get('/checkout')
+            ->assertOk()
+            ->assertSee('Sweet Crumb Bakery')
+            ->assertSee('Rp 105.000');
+
+        $response = $this->withSession(['id_user' => 1, 'role' => 'pembeli'])
+            ->post('/checkout', [
+                'nama_penerima' => 'Rere',
+                'no_telepon' => '08123456789',
+                'alamat_pengiriman' => 'Jl. Mawar No. 1, Bandung',
+                'metode_pembayaran' => 'transfer_bca',
+            ]);
+
+        $response->assertRedirect(route('pesanan.index'));
+        $this->assertDatabaseHas('pesanan', [
+            'id_user' => 1,
+            'nama_pembeli' => 'Rere',
+            'no_telepon' => '08123456789',
+            'metode_pembayaran' => 'transfer_bca',
+            'total_harga' => 105000,
+            'status' => 'Menunggu Konfirmasi',
+        ]);
+        $this->assertDatabaseHas('detail_pesanan', [
+            'id_produk' => $product->id,
+            'nama_produk' => 'Strawberry Cheesecake',
+            'nama_toko' => 'Sweet Crumb Bakery',
+            'jumlah' => 2,
+            'subtotal' => 90000,
+        ]);
+        $this->assertSame(3, (int) $product->fresh()->stok);
+        $this->assertDatabaseMissing('keranjang', ['id_user' => 1]);
+        $this->assertDatabaseHas('keranjang', ['id_user' => 4]);
+    }
+
+    public function test_checkout_redirects_when_buyer_cart_is_empty(): void
+    {
+        $this->withSession(['id_user' => 1, 'role' => 'pembeli'])
+            ->get('/checkout')
+            ->assertRedirect(route('pembeli.keranjang'))
+            ->assertSessionHas('warning', 'Keranjang Anda masih kosong.');
+    }
+
+    public function test_checkout_keeps_cart_and_stock_when_requested_quantity_exceeds_stock(): void
+    {
+        $product = $this->createProduct('Chocolate Tart', 30000, 1);
+        Keranjang::create([
+            'id_user' => 1,
+            'id_produk' => $product->id,
+            'nama_dessert' => $product->nama_produk,
+            'harga' => $product->harga,
+            'jumlah' => 2,
+        ]);
+
+        $this->withSession(['id_user' => 1, 'role' => 'pembeli'])
+            ->from('/checkout')
+            ->post('/checkout', [
+                'nama_penerima' => 'Rere',
+                'no_telepon' => '08123456789',
+                'alamat_pengiriman' => 'Jl. Mawar No. 1, Bandung',
+                'metode_pembayaran' => 'qris',
+            ])
+            ->assertRedirect('/checkout')
+            ->assertSessionHas('error', 'Stok tidak mencukupi.');
+
+        $this->assertDatabaseMissing('pesanan', ['id_user' => 1]);
+        $this->assertDatabaseHas('keranjang', ['id_user' => 1, 'jumlah' => 2]);
+        $this->assertSame(1, (int) $product->fresh()->stok);
+    }
+
+    private function createProduct(string $name, int $price, int $stock, ?int $storeId = null): Produk
+    {
+        return Produk::create([
+            'nama_produk' => $name,
+            'deskripsi' => 'Dessert pilihan',
+            'harga' => $price,
+            'rating' => 5.0,
+            'jumlah_ulasan' => 0,
+            'kategori' => 'Dessert',
+            'gambar' => '',
+            'stok' => $stock,
+            'toko_id' => $storeId,
+        ]);
     }
 
     public function test_pembeli_review_api(): void
@@ -272,7 +419,7 @@ class JoyBiteTest extends TestCase
         $putRes->assertJson(['status' => 'success', 'message' => 'Ulasan berhasil diperbarui']);
 
         // Delete review
-        $delRes = $this->deleteJson('/pembeli/ulasan_api.php?id=' . $review->id . '&api_key=joybite123');
+        $delRes = $this->deleteJson('/pembeli/ulasan_api.php?id='.$review->id.'&api_key=joybite123');
         $delRes->assertJson(['status' => 'success', 'message' => 'Ulasan berhasil dihapus']);
     }
 }

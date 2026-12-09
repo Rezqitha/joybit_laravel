@@ -37,6 +37,13 @@ class AuthController extends Controller
             ->first();
 
         if ($user) {
+            $request->session()->regenerate();
+            $request->session()->put([
+                'id_user' => $user->id_user,
+                'username' => $user->username,
+                'role' => $user->role,
+            ]);
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'Login berhasil!',
@@ -51,6 +58,20 @@ class AuthController extends Controller
         return response()->json([
             'status' => 'error',
             'message' => 'Username atau password salah!',
+        ]);
+    }
+
+    /**
+     * End the current session.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Logout berhasil.',
         ]);
     }
 }

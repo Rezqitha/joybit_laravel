@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>JoyBite - Menu</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -643,6 +644,16 @@
             white-space: nowrap;
         }
 
+        .store-label {
+            overflow: hidden;
+            margin: 4px 0 8px;
+            color: var(--text-muted);
+            font-size: 9px;
+            font-weight: 600;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
         .rating-badge {
             display: inline-flex;
             flex: 0 0 auto;
@@ -669,10 +680,10 @@
         }
 
         .product-image-wrap img {
-            width: 112px;
-            height: 112px;
-            border: 5px solid rgba(255, 255, 255, 0.8);
-            border-radius: 50%;
+            display: block;
+            width: 100%;
+            height: 140px;
+            border-radius: 14px;
             background: #FFFFFF;
             object-fit: cover;
             box-shadow: 0 5px 16px rgba(74, 56, 20, 0.12);
@@ -690,6 +701,25 @@
             font-size: 13px;
             font-weight: 800;
             line-height: 1.45;
+        }
+
+        .product-card h3 a,
+        .product-image-link {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .product-card h3 a:hover {
+            color: var(--yellow-amber-text);
+        }
+
+        .product-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px 10px;
+            margin: 0 0 8px;
+            color: var(--text-muted);
+            font-size: 9px;
         }
 
         .product-description {
@@ -721,23 +751,39 @@
         }
 
         .add-btn {
-            display: grid;
-            width: 34px;
+            display: inline-flex;
             height: 34px;
             flex: 0 0 auto;
-            place-items: center;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 0 10px;
             border: 0;
             border-radius: 11px;
-            background: var(--surface-white);
-            color: var(--yellow-amber-text);
+            background: var(--yellow-primary);
+            color: var(--text-main);
             cursor: pointer;
-            box-shadow: 0 2px 8px rgba(109, 84, 23, 0.08);
+            font-size: 10px;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: var(--shadow-yellow);
             transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
         }
 
         .add-btn:hover {
             transform: translateY(-1px);
-            background: var(--yellow-primary);
+            background: var(--yellow-hover);
+        }
+
+        .add-btn:disabled {
+            background: #E8E4DA;
+            color: #8A8478;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .add-btn .material-symbols-outlined {
+            font-size: 16px;
             color: var(--text-main);
         }
 
@@ -1250,8 +1296,7 @@
             }
 
             .product-image-wrap img {
-                width: 92px;
-                height: 92px;
+                height: 118px;
             }
 
             .product-card h3 {
@@ -1326,6 +1371,10 @@
                 <span class="material-symbols-outlined">receipt_long</span>
                 Keranjang
             </a>
+            <a href="{{ route('pesanan.index') }}" class="sidebar-link">
+                <span class="material-symbols-outlined">local_shipping</span>
+                Pesanan Saya
+            </a>
         </nav>
 
         <div class="sidebar-divider"></div>
@@ -1350,10 +1399,11 @@
         <header class="topbar">
             <div class="welcome-copy">Selamat datang kembali, <strong id="welcome-name">Pembeli</strong></div>
             <div class="topbar-actions">
-                <label class="search-bar">
+                <form class="search-bar" action="{{ route('pembeli.menu') }}" method="GET">
                     <span class="material-symbols-outlined">search</span>
-                    <input type="text" id="searchInput" placeholder="Cari dessert favorit..." onkeyup="searchMenu(event)" aria-label="Cari dessert">
-                </label>
+                    <input type="text" id="searchInput" name="search" value="{{ request('search') }}" placeholder="Cari dessert favorit..." aria-label="Cari dessert">
+                    <input type="hidden" name="kategori" value="{{ request('kategori', 'Semua Menu') }}">
+                </form>
                 <a href="{{ url('/pembeli/Keranjang.php') }}" class="cart-link" title="Buka keranjang" aria-label="Buka keranjang">
                     <span class="material-symbols-outlined">shopping_basket</span>
                     <span class="cart-badge" id="header-cart-badge">0</span>
@@ -1395,19 +1445,19 @@
                 </div>
             </div>
             <div class="category-list">
-                <button type="button" class="category-card category-all active" onclick="filterCategory('all', this)" aria-pressed="true">
+                <button type="button" class="category-card category-all {{ request('kategori', 'Semua Menu') === 'Semua Menu' ? 'active' : '' }}" onclick="filterCategory('Semua Menu')" aria-pressed="{{ request('kategori', 'Semua Menu') === 'Semua Menu' ? 'true' : 'false' }}">
                     <span>Semua Menu</span>
                 </button>
-                <button type="button" class="category-card category-cake" onclick="filterCategory('Kue', this)" aria-pressed="false">
+                <button type="button" class="category-card category-cake {{ request('kategori') === 'Kue' ? 'active' : '' }}" onclick="filterCategory('Kue')" aria-pressed="{{ request('kategori') === 'Kue' ? 'true' : 'false' }}">
                     <span>Kue</span>
                 </button>
-                <button type="button" class="category-card category-donut" onclick="filterCategory('Donat', this)" aria-pressed="false">
+                <button type="button" class="category-card category-donut {{ request('kategori') === 'Donat' ? 'active' : '' }}" onclick="filterCategory('Donat')" aria-pressed="{{ request('kategori') === 'Donat' ? 'true' : 'false' }}">
                     <span>Donat</span>
                 </button>
-                <button type="button" class="category-card category-bread" onclick="filterCategory('Roti', this)" aria-pressed="false">
+                <button type="button" class="category-card category-bread {{ request('kategori') === 'Roti' ? 'active' : '' }}" onclick="filterCategory('Roti')" aria-pressed="{{ request('kategori') === 'Roti' ? 'true' : 'false' }}">
                     <span>Roti</span>
                 </button>
-                <button type="button" class="category-card category-pastry" onclick="filterCategory('Pastry', this)" aria-pressed="false">
+                <button type="button" class="category-card category-pastry {{ request('kategori') === 'Pastry' ? 'active' : '' }}" onclick="filterCategory('Pastry')" aria-pressed="{{ request('kategori') === 'Pastry' ? 'true' : 'false' }}">
                     <span>Pastry</span>
                 </button>
             </div>
@@ -1484,17 +1534,32 @@
 
     function logout() {
         if(confirm("Apakah kamu yakin ingin keluar?")) {
-            localStorage.clear();
-            window.location.href = "{{ url('/login.html') }}";
+            fetch("{{ route('logout') }}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json'
+                }
+            }).then(response => {
+                if (!response.ok) {
+                    throw new Error('Logout gagal.');
+                }
+                localStorage.clear();
+                window.location.href = "{{ url('/login.html') }}";
+            }).catch(error => {
+                console.error('Gagal mengakhiri sesi:', error);
+                alert('Logout gagal. Silakan coba lagi.');
+            });
         }
     }
 
-    const MENU_API = "{{ url('/pembeli/produk_api.php?api_key=joybite123') }}";
+    const MENU_URL = "{{ route('pembeli.menu') }}";
     const CART_API = "{{ url('/pembeli/cart_api.php?api_key=joybite123') }}";
     const PRODUCT_IMAGE_FALLBACK = "{{ asset('images/strawberrycheesecake.jpg') }}";
+    const PRODUCT_SHOW_ROUTE = @json(route('produk.show', ['id' => '__PRODUCT_ID__']));
 
-    let allProducts = [];
-    let currentCategory = 'all';
+    let allProducts = {{ Illuminate\Support\Js::from($produk) }};
+    let currentCategory = @json(request('kategori', 'all') === 'Semua Menu' ? 'all' : request('kategori', 'all'));
     let currentMaxPrice = 150000;
 
     const username = localStorage.getItem('username') || 'Pembeli';
@@ -1503,19 +1568,17 @@
     document.getElementById('member-name').textContent = username;
     document.getElementById('profile-avatar').textContent = Array.from(username)[0] || 'P';
 
-    async function fetchMenu() {
-        try {
-            const response = await fetch(MENU_API);
-            allProducts = await response.json();
-            applyFilters();
-        } catch (err) {
-            console.error("Gagal load menu:", err);
-        }
-    }
-
     async function updateCartBadge() {
         try {
             const res = await fetch(CART_API);
+            if (res.status === 401) {
+                localStorage.clear();
+                window.location.href = "{{ url('/login.html') }}";
+                return;
+            }
+            if (!res.ok) {
+                throw new Error('Gagal memuat keranjang.');
+            }
             const items = await res.json();
             const total = items.reduce((sum, item) => sum + parseInt(item.jumlah || 0), 0);
             const badge = document.getElementById('header-cart-badge');
@@ -1528,24 +1591,24 @@
         }
     }
 
-    function filterCategory(category, element) {
-        currentCategory = category;
-        document.querySelectorAll('.category-card').forEach(el => {
-            el.classList.remove('active');
-            el.setAttribute('aria-pressed', 'false');
-        });
-        element.classList.add('active');
-        element.setAttribute('aria-pressed', 'true');
-        applyFilters();
+    function filterCategory(category) {
+        const search = document.getElementById('searchInput').value;
+        const params = new URLSearchParams();
+        params.set('kategori', category);
+
+        if (search !== '') {
+            params.set('search', search);
+        }
+
+        window.location.href = `${MENU_URL}?${params.toString()}`;
     }
 
     function showAllMenu() {
-        const allCategory = document.querySelector('.category-card[onclick*="all"]');
         const priceSlider = document.getElementById('priceSlider');
         priceSlider.value = priceSlider.max;
         currentMaxPrice = parseInt(priceSlider.max);
         document.getElementById('priceLabel').textContent = `Rp ${currentMaxPrice.toLocaleString('id-ID')}`;
-        filterCategory('all', allCategory);
+        filterCategory('Semua Menu');
     }
 
     function updatePriceFilter(val) {
@@ -1584,7 +1647,13 @@
             const imgSrc = item.gambar ? `{{ asset('images') }}/${encodeURIComponent(item.gambar)}` : PRODUCT_IMAGE_FALLBACK;
             const category = item.kategori || 'Dessert';
             const rating = Number(item.rating || 0).toFixed(1);
+            const reviewCount = Number(item.jumlah_ulasan || 0);
+            const stock = Number(item.stok || 0);
             const price = Number(item.harga || 0);
+            const storeName = item.toko?.nama_toko || 'Toko JoyBite';
+            const storeAddress = item.toko?.alamat_toko || '';
+            const storeCity = storeAddress.split(',').pop().trim() || 'Kota tidak tersedia';
+            const productUrl = PRODUCT_SHOW_ROUTE.replace('__PRODUCT_ID__', encodeURIComponent(item.id));
             return `
             <article class="product-card ${cardTints[index % cardTints.length]}">
                 <div class="product-card-top">
@@ -1594,15 +1663,23 @@
                         ${rating}
                     </span>
                 </div>
-                <div class="product-image-wrap">
-                    <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.nama_produk)}" loading="lazy">
-                </div>
-                <h3>${escapeHtml(item.nama_produk)}</h3>
+                <p class="store-label">🏪 ${escapeHtml(storeName)} • ${escapeHtml(storeCity)}</p>
+                <a class="product-image-link" href="${escapeHtml(productUrl)}" aria-label="Lihat detail ${escapeHtml(item.nama_produk)}">
+                    <div class="product-image-wrap">
+                        <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.nama_produk)}" loading="lazy">
+                    </div>
+                </a>
+                <h3><a href="${escapeHtml(productUrl)}">${escapeHtml(item.nama_produk)}</a></h3>
+                <p class="product-meta">
+                    <span>${reviewCount} ulasan</span>
+                    <span>Sisa stok: ${stock}</span>
+                </p>
                 <p class="product-description">${escapeHtml(item.deskripsi || 'Dessert pilihan JoyBite.')}</p>
                 <div class="card-footer">
                     <span class="price">Rp ${price.toLocaleString('id-ID')}</span>
-                    <button type="button" class="add-btn" data-product-name="${escapeHtml(item.nama_produk)}" data-product-price="${price}" title="Tambah ke Keranjang" aria-label="Tambah ${escapeHtml(item.nama_produk)} ke keranjang">
-                        <span class="material-symbols-outlined">add</span>
+                    <button type="button" class="add-btn" data-product-id="${item.id}" title="Tambah ke Keranjang" aria-label="Tambah ${escapeHtml(item.nama_produk)} ke keranjang" ${stock < 1 ? 'disabled' : ''}>
+                        <span class="material-symbols-outlined">add_shopping_cart</span>
+                        <span>+ Keranjang</span>
                     </button>
                 </div>
             </article>
@@ -1610,7 +1687,7 @@
 
         container.querySelectorAll('.add-btn').forEach(button => {
             button.addEventListener('click', () => {
-                addToCart(button.dataset.productName, Number(button.dataset.productPrice));
+                addToCart(Number(button.dataset.productId));
             });
         });
     }
@@ -1662,45 +1739,34 @@
         setTimeout(() => toast.classList.remove('show'), 2500);
     }
 
-    async function addToCart(nama, harga) {
+    async function addToCart(productId) {
         const payload = {
-            nama_dessert: nama,
-            harga: harga,
+            id_produk: productId,
             jumlah: 1
         };
 
         try {
             const response = await fetch(CART_API, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
                 body: JSON.stringify(payload)
             });
             const result = await response.json();
-            showToast(result.message || "Berhasil ditambahkan ke keranjang");
-            await updateCartBadge();
-        } catch (err) {
-            alert("Gagal menambahkan ke keranjang");
-        }
-    }
-
-    async function searchMenu(e) {
-        if (e.key === 'Enter') {
-            const keyword = document.getElementById('searchInput').value;
-            try {
-                const response = await fetch(MENU_API, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ keyword: keyword })
-                });
-                allProducts = await response.json();
-                applyFilters();
-            } catch (err) {
-                console.error("Gagal mencari menu:", err);
+            if (!response.ok) {
+                throw new Error(result.message || 'Gagal menambahkan produk ke keranjang.');
             }
+            showToast(result.message);
+            await updateCartBadge();
+        } catch (error) {
+            console.error('Gagal menambahkan ke keranjang:', error);
+            showToast(error.message);
         }
     }
 
-    fetchMenu();
+    applyFilters();
     updateCartBadge();
 </script>
 

@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Pembeli;
 
 use App\Http\Controllers\Controller;
 use App\Models\Keranjang;
+use App\Models\Produk;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class CartController extends Controller
@@ -22,21 +23,46 @@ class CartController extends Controller
     /**
      * API: Get cart items.
      */
-    public function apiGet(): JsonResponse
+    public function apiGet(Request $request): JsonResponse
     {
-        $items = DB::table('keranjang as k')
-            ->leftJoin('produk as p', 'k.nama_dessert', '=', 'p.nama_produk')
-            ->select('k.*', 'p.gambar')
-            ->get();
-
-        $data = [];
-        foreach ($items as $item) {
-            $row = (array) $item;
-            $row['subtotal'] = (int)$row['harga'] * (int)$row['jumlah'];
-            $data[] = $row;
+        $userId = $this->buyerId($request);
+        if ($userId === null) {
+            return response()->json(['message' => 'Silakan login sebagai pembeli.'], 401);
         }
 
-        return response()->json($data);
+        $cartItems = Keranjang::with(['produk.toko'])
+            ->where('id_user', $userId)
+            ->get();
+        $items = [];
+
+        foreach ($cartItems as $item) {
+            $product = $item->produk;
+            $namaDessert = $item->nama_dessert;
+            $gambar = null;
+            $namaToko = null;
+
+            if ($product !== null) {
+                $namaDessert = $product->nama_produk;
+                $gambar = $product->gambar;
+
+                if ($product->toko !== null) {
+                    $namaToko = $product->toko->nama_toko;
+                }
+            }
+
+            $items[] = [
+                'id' => $item->id,
+                'id_produk' => $item->id_produk,
+                'nama_dessert' => $namaDessert,
+                'harga' => (int) $item->harga,
+                'jumlah' => (int) $item->jumlah,
+                'gambar' => $gambar,
+                'nama_toko' => $namaToko,
+                'subtotal' => (int) $item->harga * (int) $item->jumlah,
+            ];
+        }
+
+        return response()->json($items);
     }
 
     /**
@@ -44,25 +70,99 @@ class CartController extends Controller
      */
     public function apiStore(Request $request): JsonResponse
     {
-        $nama = $request->input('nama_dessert');
-        $harga = $request->input('harga');
-        $jumlah = $request->input('jumlah', 1);
-
-        $existing = Keranjang::where('nama_dessert', $nama)->first();
-
-        if ($existing) {
-            $existing->increment('jumlah', (int)$jumlah);
-            $msg = 'Jumlah dessert berhasil ditambah';
-        } else {
-            Keranjang::create([
-                'nama_dessert' => $nama,
-                'harga' => $harga,
-                'jumlah' => $jumlah,
-            ]);
-            $msg = 'Dessert baru berhasil dimasukkan ke keranjang';
+        $userId = $this->buyerId($request);
+        if ($userId === null) {
+            return response()->json(['message' => 'Silakan login sebagai pembeli.'], 401);
         }
 
-        return response()->json(['message' => $msg]);
+        $validated = $request->validate([
+            'id_produk' => ['required', 'integer', 'exists:produk,id'],
+            'jumlah' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $product = Produk::find($validated['id_produk']);
+        if ($product === null) {
+            return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
+        }
+
+        $item = Keranjang::where('id_user', $userId)
+            ->where('id_produk', $product->id)
+            ->first();
+        $jumlahBaru = (int) $validated['jumlah'];
+
+        if ($item !== null) {
+            $jumlahBaru += (int) $item->jumlah;
+        }
+
+        if ((int) $product->stok < $jumlahBaru) {
+            return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
+        }
+
+        if ($item !== null) {
+            $item->jumlah = $jumlahBaru;
+            $item->save();
+            $message = 'Jumlah dessert berhasil ditambah';
+        } else {
+            Keranjang::create([
+                'id_user' => $userId,
+                'id_produk' => $product->id,
+                'nama_dessert' => $product->nama_produk,
+                'harga' => $product->harga,
+                'jumlah' => $validated['jumlah'],
+            ]);
+            $message = 'Dessert baru berhasil dimasukkan ke keranjang';
+        }
+
+        return response()->json(['message' => $message]);
+    }
+
+    /**
+     * Add a product to the signed-in buyer's cart from a regular form.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $userId = $this->buyerId($request);
+        if ($userId === null) {
+            return redirect()->route('login');
+        }
+
+        $validated = $request->validate([
+            'produk_id' => ['required', 'integer', 'exists:produk,id'],
+            'qty' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $product = Produk::find($validated['produk_id']);
+        if ($product === null) {
+            return back()->with('error', 'Produk tidak ditemukan.');
+        }
+
+        $item = Keranjang::where('id_user', $userId)
+            ->where('id_produk', $product->id)
+            ->first();
+        $jumlahBaru = (int) $validated['qty'];
+
+        if ($item !== null) {
+            $jumlahBaru += (int) $item->jumlah;
+        }
+
+        if ((int) $product->stok < $jumlahBaru) {
+            return back()->withInput()->with('error', 'Stok tidak mencukupi.');
+        }
+
+        if ($item !== null) {
+            $item->jumlah = $jumlahBaru;
+            $item->save();
+        } else {
+            Keranjang::create([
+                'id_user' => $userId,
+                'id_produk' => $product->id,
+                'nama_dessert' => $product->nama_produk,
+                'harga' => $product->harga,
+                'jumlah' => $validated['qty'],
+            ]);
+        }
+
+        return back()->with('success', 'Produk berhasil ditambahkan ke keranjang.');
     }
 
     /**
@@ -70,31 +170,70 @@ class CartController extends Controller
      */
     public function apiUpdate(Request $request): JsonResponse
     {
-        $id = $request->input('id');
-        $jumlah = $request->input('jumlah');
-
-        $updated = Keranjang::where('id', $id)->update(['jumlah' => $jumlah]);
-
-        if ($updated) {
-            return response()->json(['message' => 'Jumlah berhasil diperbarui']);
+        $userId = $this->buyerId($request);
+        if ($userId === null) {
+            return response()->json(['message' => 'Silakan login sebagai pembeli.'], 401);
         }
 
-        return response()->json(['message' => 'Update GAGAL']);
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'min:1'],
+            'jumlah' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $item = Keranjang::with('produk')
+            ->where('id_user', $userId)
+            ->find($validated['id']);
+
+        if ($item === null) {
+            return response()->json(['message' => 'Item keranjang tidak ditemukan.'], 404);
+        }
+
+        if ($item->produk === null) {
+            return response()->json(['message' => 'Produk sudah tidak tersedia.'], 409);
+        }
+
+        if ((int) $validated['jumlah'] > (int) $item->produk->stok) {
+            return response()->json(['message' => 'Jumlah melebihi stok yang tersedia.'], 422);
+        }
+
+        $item->update(['jumlah' => $validated['jumlah']]);
+
+        return response()->json(['message' => 'Jumlah berhasil diperbarui']);
     }
 
     /**
      * API: Delete item from cart.
      */
-    public function apiDestroy(Request $request, $id = null): JsonResponse
+    public function apiDestroy(Request $request, ?int $id = null): JsonResponse
     {
-        $delId = $id ?? $request->query('id') ?? $request->input('id');
-
-        $deleted = Keranjang::where('id', $delId)->delete();
-
-        if ($deleted) {
-            return response()->json(['message' => 'Item berhasil dihapus']);
+        $userId = $this->buyerId($request);
+        if ($userId === null) {
+            return response()->json(['message' => 'Silakan login sebagai pembeli.'], 401);
         }
 
-        return response()->json(['message' => 'Gagal menghapus item']);
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'min:1'],
+        ]);
+        $cartItem = Keranjang::where('id_user', $userId)
+            ->find($id ?? $validated['id']);
+
+        if ($cartItem === null) {
+            return response()->json(['message' => 'Item keranjang tidak ditemukan.'], 404);
+        }
+
+        $cartItem->delete();
+
+        return response()->json(['message' => 'Item berhasil dihapus']);
+    }
+
+    private function buyerId(Request $request): ?int
+    {
+        if ($request->session()->get('role') !== 'pembeli') {
+            return null;
+        }
+
+        $userId = (int) $request->session()->get('id_user');
+
+        return $userId > 0 ? $userId : null;
     }
 }

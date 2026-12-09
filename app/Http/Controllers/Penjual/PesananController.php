@@ -5,10 +5,61 @@ namespace App\Http\Controllers\Penjual;
 use App\Http\Controllers\Controller;
 use App\Models\Pesanan;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class PesananController extends Controller
 {
+    /**
+     * Display incoming orders for the seller.
+     */
+    public function halamanWeb(Request $request): View|RedirectResponse
+    {
+        if ($request->session()->get('role') !== 'penjual') {
+            return redirect()->route('login');
+        }
+
+        $orders = Pesanan::with('detail')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        return view('penjual.pesanan', [
+            'orders' => $orders,
+        ]);
+    }
+
+    /**
+     * Move an order to its next seller status.
+     */
+    public function updateStatusWeb(Request $request, int $id): RedirectResponse
+    {
+        if ($request->session()->get('role') !== 'penjual') {
+            return redirect()->route('login');
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:Diproses,Dikirim'],
+        ]);
+
+        $order = Pesanan::find($id);
+        if ($order === null) {
+            return back()->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        if ($order->status === 'Menunggu Konfirmasi' && $validated['status'] === 'Diproses') {
+            $order->status = 'Diproses';
+        } elseif ($order->status === 'Diproses' && $validated['status'] === 'Dikirim') {
+            $order->status = 'Dikirim';
+        } else {
+            return back()->with('error', 'Perubahan status pesanan tidak sesuai urutan.');
+        }
+
+        $order->save();
+
+        return back()->with('success', 'Status pesanan berhasil diperbarui.');
+    }
+
     /**
      * API: Get all orders.
      */
@@ -30,7 +81,7 @@ class PesananController extends Controller
         $nama = $request->input('nama_pembeli');
         $total = $request->input('total_harga');
 
-        if (!empty($nama) && !empty($total)) {
+        if (! empty($nama) && ! empty($total)) {
             Pesanan::create([
                 'nama_pembeli' => $nama,
                 'total_harga' => $total,
@@ -58,8 +109,27 @@ class PesananController extends Controller
         $id = $request->input('id');
         $status = $request->input('status');
 
-        if (!empty($id) && !empty($status)) {
-            $updated = Pesanan::where('id', $id)->update(['status' => $status]);
+        if (! empty($id) && ! empty($status)) {
+            $order = Pesanan::find($id);
+            if ($order === null) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Pesanan tidak ditemukan',
+                ]);
+            }
+
+            if ($order->status === 'Menunggu Konfirmasi' && $status === 'Diproses') {
+                $order->status = 'Diproses';
+            } elseif ($order->status === 'Diproses' && $status === 'Dikirim') {
+                $order->status = 'Dikirim';
+            } else {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Perubahan status pesanan tidak sesuai urutan',
+                ]);
+            }
+
+            $updated = $order->save();
 
             if ($updated) {
                 return response()->json([
@@ -87,7 +157,7 @@ class PesananController extends Controller
     {
         $delId = $id ?? $request->query('id') ?? $request->input('id');
 
-        if (!empty($delId)) {
+        if (! empty($delId)) {
             $deleted = Pesanan::where('id', $delId)->delete();
 
             if ($deleted) {

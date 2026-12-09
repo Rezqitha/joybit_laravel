@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>JoyBite - Keranjang</title>
     
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
@@ -286,6 +287,7 @@
             align-items: center;
             gap: 10px;
             box-shadow: 0 6px 16px rgba(242, 139, 42, 0.28);
+            text-decoration: none;
         }
         .btn-checkout:hover { 
             background: var(--button-hover); 
@@ -311,6 +313,7 @@
         <a href="{{ url('/pembeli/menu.php') }}"><span class="material-symbols-outlined">home</span> Beranda</a>
         <a href="{{ url('/pembeli/menu.php') }}"><span class="material-symbols-outlined">menu_book</span> Menu</a>
         <a href="{{ url('/pembeli/ulasan.html') }}"><span class="material-symbols-outlined">rate_review</span> Ulasan</a>
+        <a href="{{ route('pesanan.index') }}"><span class="material-symbols-outlined">local_shipping</span> Pesanan Saya</a>
         <div class="search-bar">
             <span class="material-symbols-outlined" style="color: #888;">search</span>
             <input type="text" placeholder="cari menu..." onkeydown="if(event.key==='Enter') window.location.href='{{ url('/pembeli/menu.php') }}'">
@@ -329,6 +332,15 @@
 
 <div class="container">
     <div class="main-content">
+        @if (session('status'))
+            <div class="state-card" role="status">{{ session('status') }}</div>
+        @endif
+        @if (session('warning'))
+            <div class="state-card" role="alert">{{ session('warning') }}</div>
+        @endif
+        @if ($errors->has('keranjang'))
+            <div class="state-card" role="alert">{{ $errors->first('keranjang') }}</div>
+        @endif
         <a href="{{ url('/pembeli/menu.php') }}" class="back-link">
             <span class="material-symbols-outlined" style="font-size: 18px;">arrow_back</span> Kembali ke Menu
         </a>
@@ -361,10 +373,10 @@
             <span id="grand-total">Rp 0</span>
         </div>
         
-        <button class="btn-checkout" onclick="checkout()">
+        <a class="btn-checkout" href="{{ route('checkout.index') }}">
             Lanjut ke Pembayaran
             <span class="material-symbols-outlined">payments</span>
-        </button>
+        </a>
     </div>
 </div>
 
@@ -375,8 +387,22 @@
 
     function logout() {
         if(confirm("Apakah kamu yakin ingin keluar?")) {
-            localStorage.clear();
-            window.location.href = "{{ url('/login.html') }}";
+            fetch("{{ route('logout') }}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json'
+                }
+            }).then(response => {
+                if (!response.ok) {
+                    throw new Error('Logout gagal.');
+                }
+                localStorage.clear();
+                window.location.href = "{{ url('/login.html') }}";
+            }).catch(error => {
+                console.error('Gagal mengakhiri sesi:', error);
+                alert('Logout gagal. Silakan coba lagi.');
+            });
         }
     }
 
@@ -385,6 +411,11 @@
     async function loadCart() {
         try {
             const response = await fetch(API_URL);
+            if (response.status === 401) {
+                localStorage.clear();
+                window.location.href = "{{ url('/login.html') }}";
+                return;
+            }
             if (!response.ok) throw new Error("Gagal mengambil data");
             const items = await response.json();
             renderCart(items);
@@ -471,11 +502,23 @@
 
     async function updateQty(id, newQty) {
         if (newQty < 1) return deleteItem(id);
-        await fetch(API_URL, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: id, jumlah: newQty })
-        });
+        try {
+            const response = await fetch(API_URL, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ id: id, jumlah: newQty })
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.message || 'Gagal memperbarui jumlah.');
+            }
+        } catch (error) {
+            console.error('Gagal memperbarui keranjang:', error);
+            alert(error.message);
+        }
         loadCart();
     }
 
@@ -483,36 +526,6 @@
         if (confirm('Hapus item?')) {
             await fetch(`${API_URL}&id=${id}`, { method: 'DELETE' });
             loadCart();
-        }
-    }
-
-    async function checkout() {
-        const grandTotalText = document.getElementById('grand-total').innerText;
-        const total = parseInt(grandTotalText.replace(/[^0-9]/g, ''));
-        if (total <= 15000) {
-            alert("Keranjang Anda masih kosong!");
-            return;
-        }
-
-        const nama = localStorage.getItem("username") || "Pembeli Tanpa Nama";
-        
-        try {
-            const res = await fetch("{{ url('/penjual/pesanan_api.php?api_key=joybite123') }}", {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ nama_pembeli: nama, total_harga: total })
-            });
-            const hasil = await res.json();
-            
-            if (hasil.status === 'success') {
-                alert("Yeay! Pesanan berhasil dibuat dan otomatis masuk ke Daftar Pesanan Penjual.");
-                window.location.href = "{{ url('/pembeli/menu.php') }}";
-            } else {
-                alert("Gagal membuat pesanan: " + hasil.message);
-            }
-        } catch (e) {
-            console.error(e);
-            alert("Terjadi kesalahan sistem saat checkout.");
         }
     }
 

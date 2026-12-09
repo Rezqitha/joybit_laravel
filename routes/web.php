@@ -4,11 +4,14 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\ValidationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Pembeli\CartController;
+use App\Http\Controllers\Pembeli\CheckoutController;
 use App\Http\Controllers\Pembeli\MenuController;
+use App\Http\Controllers\Pembeli\PesananController as PembeliPesananController;
 use App\Http\Controllers\Pembeli\ReviewController;
 use App\Http\Controllers\Penjual\DessertController;
 use App\Http\Controllers\Penjual\PenjualController;
 use App\Http\Controllers\Penjual\PesananController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -27,23 +30,32 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::get('/login.html', [AuthController::class, 'showLogin']);
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/login.php', [AuthController::class, 'login']);
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+Route::get('/produk/{id}', [MenuController::class, 'show'])->name('produk.show');
+Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
+Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+Route::get('/pesanan', [PembeliPesananController::class, 'index'])->name('pesanan.index');
+Route::post('/pesanan/{id}/selesai', [PembeliPesananController::class, 'selesai'])->name('pesanan.selesai');
 
 // ==========================================
 // ROLE: ADMIN (Monolithic CRUD & APIs)
 // ==========================================
 Route::prefix('admin')->group(function () {
     // Monolithic User Management
-    Route::get('/users', function (\Illuminate\Http\Request $request) {
+    Route::get('/users', function (Request $request) {
         if ($request->has('delete_id')) {
             return app(UserController::class)->destroy($request);
         }
+
         return app(UserController::class)->index();
     })->name('admin.users');
 
-    Route::get('/user_admin.php', function (\Illuminate\Http\Request $request) {
+    Route::get('/user_admin.php', function (Request $request) {
         if ($request->has('delete_id')) {
             return app(UserController::class)->destroy($request);
         }
+
         return app(UserController::class)->index();
     });
 
@@ -52,17 +64,19 @@ Route::prefix('admin')->group(function () {
     Route::delete('/users/{id}', [UserController::class, 'destroy']);
 
     // Monolithic Product Validation
-    Route::get('/validasi', function (\Illuminate\Http\Request $request) {
+    Route::get('/validasi', function (Request $request) {
         if ($request->has('delete_id')) {
             return app(ValidationController::class)->destroy($request);
         }
+
         return app(ValidationController::class)->index();
     })->name('admin.validasi');
 
-    Route::get('/validasi.php', function (\Illuminate\Http\Request $request) {
+    Route::get('/validasi.php', function (Request $request) {
         if ($request->has('delete_id')) {
             return app(ValidationController::class)->destroy($request);
         }
+
         return app(ValidationController::class)->index();
     });
 
@@ -89,6 +103,8 @@ Route::prefix('penjual')->group(function () {
     // Frontend Dashboard
     Route::get('/', [PenjualController::class, 'index'])->name('penjual.index');
     Route::get('/index.html', [PenjualController::class, 'index']);
+    Route::get('/pesanan', [PesananController::class, 'halamanWeb'])->name('penjual.pesanan.index');
+    Route::post('/pesanan/{id}/status', [PesananController::class, 'updateStatusWeb'])->name('penjual.pesanan.updateStatus');
 
     // Penjual Dessert API (Legacy compatibility)
     Route::middleware('api_key')->group(function () {
@@ -115,6 +131,7 @@ Route::prefix('pembeli')->group(function () {
 
     Route::get('/keranjang', [CartController::class, 'index'])->name('pembeli.keranjang');
     Route::get('/Keranjang.php', [CartController::class, 'index']);
+    Route::post('/keranjang/tambah', [CartController::class, 'store'])->name('pembeli.keranjang.tambah');
 
     Route::get('/ulasan', [ReviewController::class, 'index'])->name('pembeli.ulasan');
     Route::get('/ulasan.html', [ReviewController::class, 'index']);

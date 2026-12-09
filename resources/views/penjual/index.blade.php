@@ -53,6 +53,7 @@
                 <span class="material-symbols-outlined">bakery_dining</span>
                 JoyBite
             </a>
+            <a href="{{ route('penjual.pesanan.index') }}" class="seller-brand">Pesanan Masuk</a>
             <button class="logout-btn" onclick="logout()">Keluar / Logout</button>
         </div>
 
@@ -215,7 +216,7 @@
                                 <td><b>${item.status}</b></td>
                                 <td>${item.tanggal}</td>
                                 <td class="action-links">
-                                    <span class="link-edit" onclick="updateStatusPesanan(${item.id})">[Proses]</span>
+                                    <span class="link-edit" onclick="updateStatusPesanan(${item.id}, '${item.status}')">[Proses]</span>
                                     <span class="link-delete" onclick="hapusPesanan(${item.id})">[Hapus]</span>
                                 </td>
                             </tr>
@@ -228,12 +229,20 @@
             .catch(error => console.error('Error:', error));
     }
 
-    function updateStatusPesanan(id) {
-        if (confirm("Ubah status pesanan ini menjadi Selesai?")) {
+    function updateStatusPesanan(id, status) {
+        let nextStatus = '';
+
+        if (status === 'Menunggu Konfirmasi') {
+            nextStatus = 'Diproses';
+        } else if (status === 'Diproses') {
+            nextStatus = 'Dikirim';
+        }
+
+        if (nextStatus !== '' && confirm(`Ubah status pesanan ini menjadi ${nextStatus}?`)) {
             fetch(`${baseURL}/pesanan_api.php?api_key=joybite123`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: id, status: 'Selesai' })
+                body: JSON.stringify({ id: id, status: nextStatus })
             })
             .then(res => res.json())
             .then(res => { alert(res.message); muatDataPesanan(); })
